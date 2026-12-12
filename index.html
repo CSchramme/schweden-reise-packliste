@@ -34,7 +34,6 @@
   th { background:var(--crema); font-size:12px; font-weight:700; padding:10px 12px; color:var(--mocha); text-transform:uppercase; letter-spacing:.5px; }
   td.chk { width:48px; text-align:center; }
   td.qty { width:80px; }
-  td.cat { width:170px; }
   td.del { width:48px; text-align:center; }
   td input[type=text], td input[type=number] { width:100%; border:0; padding:11px 12px; font:inherit; color:inherit; background:transparent; border-radius:10px; }
   td input:focus { outline:none; background:var(--foam); box-shadow:inset 0 0 0 2px var(--latte); }
@@ -61,8 +60,6 @@
   .tab.add:hover { border-color:var(--latte); }
   .empty, .msg { color:var(--muted); padding:12px 0; display:flex; gap:8px; align-items:center; }
   .actions { margin-top:16px; display:flex; gap:8px; flex-wrap:wrap; }
-  td select { width:100%; border:0; padding:10px 30px 10px 12px; font:inherit; color:inherit; background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a7563' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 14px; appearance:none; border-radius:10px; cursor:pointer; }
-  td select:focus { outline:none; background-color:var(--foam); box-shadow:inset 0 0 0 2px var(--latte); }
   td .cell { display:block; padding:11px 12px; }
   tr.done td .cell { text-decoration:line-through; color:#b3a291; }
   button.primary { background:var(--mocha); color:#fff; }
@@ -89,12 +86,6 @@
   .choice label span svg.i { width:26px; height:26px; color:var(--mocha); }
   .choice small { color:var(--muted); font-size:12px; }
   .choice input:checked + span { border-color:var(--mocha); background:var(--crema); }
-  .catlist { list-style:none; margin:0 0 12px; padding:0; max-height:45vh; overflow:auto; }
-  .catlist li { display:flex; align-items:center; gap:10px; padding:6px 4px 6px 12px; border-radius:12px; color:var(--mocha); }
-  .catlist li:hover { background:var(--foam); }
-  .catlist .cn { flex:1; color:var(--espresso); }
-  .catlist small { color:var(--muted); font-size:12px; }
-  #catBox .hint { color:var(--muted); }
   @keyframes fade { from { opacity:0; } }
   @keyframes pop { from { opacity:0; transform:scale(.94) translateY(8px); } }
 </style>
@@ -123,15 +114,14 @@ const ICONS = {
   check:'<path d="M20 6 9 17l-5-5"/>',
   alert:'<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
   sync:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
-  reset:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
-  tag:'<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1"/>'
+  reset:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24">${ICONS[n]}</svg>`;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function defaults() {
   const list = (name, texts, extra = {}) => ({ id: uid(), type: 'list', name, ...extra,
-    items: texts.map(t => ({ id: uid(), text: t, cat: '', qty: 1, done: false })) });
+    items: texts.map(t => ({ id: uid(), text: t, qty: 1, done: false })) });
   const alle = ['Personalausweis / Reisepass', 'Krankenversicherungskarte', 'Bankkarte / Kreditkarte',
     'Handy + Ladekabel', 'Powerbank', 'Winterjacke', 'Mütze, Schal, Handschuhe', 'Thermounterwäsche',
     'Pullover', 'Hosen', 'Warme Socken', 'Unterwäsche', 'Winterschuhe', 'Hausschuhe', 'Schlafsachen',
@@ -141,7 +131,6 @@ function defaults() {
   const auto = ['Führerschein', 'Fahrzeugschein', 'Fährbuchung fürs Auto', 'Warnweste',
     'Eiskratzer', 'Handyhalterung + Ladekabel fürs Auto', 'Snacks und Getränke für die Fahrt'];
   return {
-    categories: [],
     sheets: [
       list('Felicitas', [...alle, ...auto], { person: true }),
       list('Christoph', [...alle, ...zug], { person: true }),
@@ -186,20 +175,6 @@ const setStatus = (t, icon) => document.getElementById('status').innerHTML = (ic
 const clone = o => JSON.parse(JSON.stringify(o));
 const sheet = id => state.sheets.find(s => s.id === id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const norm = s => s.trim().toLowerCase();
-
-// Ältere Daten (Kategorie als freier Text) auf feste Kategorien umstellen
-function migrate(st) {
-  if (!Array.isArray(st.categories)) st.categories = [];
-  const ids = new Set(st.categories.map(c => c.id));
-  for (const s of st.sheets) for (const i of s.items || []) {
-    if (!i.cat || ids.has(i.cat)) continue;
-    let c = st.categories.find(c => norm(c.name) === norm(i.cat));
-    if (!c) { c = { id: uid(), name: i.cat.trim() }; st.categories.push(c); ids.add(c.id); }
-    i.cat = c.id;
-  }
-  return st;
-}
 
 async function api(method, body) {
   const r = await fetch('api.php', { method, cache: 'no-store',
@@ -210,7 +185,6 @@ async function api(method, body) {
 
 // Eigene Änderungen (seit letztem Sync) auf den Server-Stand übertragen
 function merge(remote) {
-  remote = migrate(clone(remote));
   const base = new Map((synced?.sheets || []).map(x => [x.id, JSON.stringify(x)]));
   const local = new Map(state.sheets.map(x => [x.id, x]));
   const out = [];
@@ -220,8 +194,7 @@ function merge(remote) {
     out.push(JSON.stringify(l) !== base.get(r.id) ? l : r);
   }
   for (const l of state.sheets) if (!base.has(l.id) && !out.some(x => x.id === l.id)) out.push(l);
-  const catsChanged = JSON.stringify(state.categories) !== JSON.stringify(synced?.categories || []);
-  return { version: remote.version, categories: catsChanged ? state.categories : remote.categories, sheets: out };
+  return { version: remote.version, sheets: out };
 }
 
 let saveTimer = null, saving = false, pending = false;
@@ -254,7 +227,7 @@ async function poll() {
     const el = document.activeElement;
     const editing = el && (/TEXTAREA|SELECT/.test(el.tagName) || (el.tagName === 'INPUT' && el.type !== 'checkbox'));
     if (editing || saving || saveTimer) return;
-    synced = clone(data); state = migrate(clone(data)); render();
+    synced = clone(data); state = clone(data); render();
   } catch {}
 }
 
@@ -263,8 +236,7 @@ async function init() {
   try {
     const { data } = await api('GET');
     if (data) {
-      synced = clone(data); state = migrate(clone(data));
-      if (JSON.stringify(state) !== JSON.stringify(synced)) save();
+      synced = clone(data); state = clone(data);
     } else { state = defaults(); synced = null; await push(); }
     render(); if (!saveTimer) setStatus('Gespeichert', 'check');
     setInterval(poll, 4000);
@@ -354,57 +326,6 @@ async function clearChecks(id) {
   sheet(id).items.forEach(i => i.done = false); save(); render();
 }
 
-/* ---------- Kategorien ---------- */
-const catName = id => state.categories.find(c => c.id === id)?.name;
-const sortedCats = () => [...state.categories].sort((a, b) => a.name.localeCompare(b.name, 'de'));
-
-async function createCategory() {
-  const name = await askText({ title: 'Neue Kategorie', label: 'Name der Kategorie', ok: 'Anlegen', icon: 'tag' });
-  if (!name) return null;
-  let c = state.categories.find(c => norm(c.name) === norm(name));   // keine doppelten Kategorien
-  if (!c) { c = { id: uid(), name }; state.categories.push(c); }
-  return c.id;
-}
-
-function manageCategories() {
-  const list = () => state.categories.length
-    ? `<ul class="catlist">${sortedCats().map(c => {
-        const n = state.sheets.reduce((a, s) => a + (s.items || []).filter(i => i.cat === c.id).length, 0);
-        return `<li data-id="${c.id}">${ic('tag')}<span class="cn">${esc(c.name)}</span><small>${n} Gegenst${n === 1 ? 'and' : 'ände'}</small>
-          <button class="x" data-ren title="Umbenennen">${ic('edit')}</button>
-          <button class="x" data-del title="Entfernen">${ic('trash')}</button></li>`; }).join('')}</ul>`
-    : '<p class="hint">Noch keine Kategorien angelegt.</p>';
-  const open = () => modal({ title: 'Kategorien verwalten', icon: 'tag', ok: '', cancel: 'Fertig',
-    body: `<div id="catBox">${list()}</div><button id="catAdd">${ic('plus')} Kategorie anlegen</button>`,
-    onOpen: (root, close) => {
-      // Unter-Pop-ups: aktuelles schließen, Aktion ausführen, dann wieder öffnen
-      root.querySelector('#catAdd').onclick = async () => { close(null); if (await createCategory()) save(); open(); };
-      root.querySelectorAll('li').forEach(li => {
-        const c = state.categories.find(c => c.id === li.dataset.id);
-        li.querySelector('[data-ren]').onclick = async () => {
-          close(null);
-          const n = await askText({ title: 'Kategorie umbenennen', label: 'Neuer Name', value: c.name, icon: 'tag' });
-          if (n && n !== c.name) {
-            if (state.categories.some(o => o !== c && norm(o.name) === norm(n))) {
-              await modal({ title: 'Gibt es schon', icon: 'alert', ok: 'OK', cancel: '', body: `<p>Die Kategorie <b>${esc(n)}</b> existiert bereits.</p>` });
-            } else { c.name = n; save(); }
-          }
-          open();
-        };
-        li.querySelector('[data-del]').onclick = async () => {
-          close(null);
-          if (await askConfirm('Kategorie entfernen?', `Die Kategorie <b>${esc(c.name)}</b> wird entfernt. Die Gegenstände bleiben erhalten, nur ohne Kategorie.`, 'Entfernen')) {
-            state.categories = state.categories.filter(o => o !== c);
-            state.sheets.forEach(s => (s.items || []).forEach(i => { if (i.cat === c.id) i.cat = ''; }));
-            save();
-          }
-          open();
-        };
-      });
-    } }).then(() => render());
-  open();
-}
-
 /* ---------- Darstellung ---------- */
 function renderTabs() {
   const nav = document.getElementById('tabs');
@@ -435,28 +356,20 @@ function head(s, extra = '') {
     <button class="danger" onclick="removeSheet('${s.id}')">${ic('trash')} Löschen</button></div>`;
 }
 
-function catSelect(cur) {
-  return `<select data-f="cat"><option value="">– keine –</option>
-    ${sortedCats().map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
-    <option value="__new">+ Kategorie anlegen …</option></select>`;
-}
-
 function renderList(main, s) {
   const done = s.items.filter(i => i.done).length;
   const pct = s.items.length ? Math.round(done / s.items.length * 100) : 0;
   main.innerHTML = `<div class="sheet">${head(s, `<span class="progress">${done} / ${s.items.length} gepackt</span>`)}
     <div class="bar"><div style="width:${pct}%"></div></div>
-    <div class="tablewrap"><table><thead><tr><th></th><th>Gegenstand</th><th>Anzahl</th><th>Kategorie</th><th></th></tr></thead>
+    <div class="tablewrap"><table><thead><tr><th></th><th>Gegenstand</th><th>Anzahl</th><th></th></tr></thead>
     <tbody>${s.items.map(i => `<tr class="${i.done ? 'done' : ''}" data-id="${i.id}">
       <td class="chk"><input type="checkbox" data-f="done" ${i.done ? 'checked' : ''}></td>
       <td><input type="text" data-f="text" value="${esc(i.text)}" placeholder="Gegenstand"></td>
       <td class="qty"><input type="number" min="0" data-f="qty" value="${esc(i.qty)}"></td>
-      <td class="cat">${catSelect(i.cat)}</td>
       <td class="del"><button class="x" data-del title="Entfernen">${ic('x')}</button></td></tr>`).join('')}
-    <tr><td class="chk plus">${ic('plus')}</td><td colspan="4"><input type="text" id="newItem" placeholder="Neuen Gegenstand eingeben und Enter drücken …"></td></tr>
+    <tr><td class="chk plus">${ic('plus')}</td><td colspan="3"><input type="text" id="newItem" placeholder="Neuen Gegenstand eingeben und Enter drücken …"></td></tr>
     </tbody></table></div>
-    <p class="actions"><button onclick="clearChecks('${s.id}')">${ic('reset')} Alle Häkchen entfernen</button>
-      <button onclick="manageCategories()">${ic('tag')} Kategorien verwalten</button></p></div>`;
+    <p class="actions"><button onclick="clearChecks('${s.id}')">${ic('reset')} Alle Häkchen entfernen</button></p></div>`;
 
   main.querySelectorAll('tr[data-id]').forEach(tr => {
     const item = s.items.find(i => i.id === tr.dataset.id);
@@ -465,21 +378,12 @@ function renderList(main, s) {
       if (f === 'done') inp.onchange = () => { item.done = inp.checked; save(); renderList(main, s); };
       else inp.oninput = () => { item[f] = f === 'qty' ? Math.max(0, Number(inp.value) || 0) : inp.value; save(); };
     });
-    const sel = tr.querySelector('select');
-    sel.onchange = async () => {
-      if (sel.value === '__new') {
-        sel.value = item.cat || '';
-        const id = await createCategory();
-        if (id) { item.cat = id; save(); }
-        renderList(main, s);
-      } else { item.cat = sel.value; save(); }
-    };
     tr.querySelector('[data-del]').onclick = () => { s.items = s.items.filter(i => i !== item); save(); renderList(main, s); };
   });
   const ni = document.getElementById('newItem');
   ni.onkeydown = e => {
     if (e.key === 'Enter' && ni.value.trim()) {
-      s.items.push({ id: uid(), text: ni.value.trim(), cat: '', qty: 1, done: false });
+      s.items.push({ id: uid(), text: ni.value.trim(), qty: 1, done: false });
       save(); renderList(main, s); document.getElementById('newItem').focus();
     }
   };
@@ -496,27 +400,20 @@ function renderTotal(main) {
   const all = lists.flatMap(s => s.items.filter(i => i.text).map(i => ({ ...i, who: s.name, sid: s.id })));
   const done = all.filter(i => i.done).length;
   const pct = all.length ? Math.round(done / all.length * 100) : 0;
-  const groups = new Map();
-  for (const c of sortedCats()) groups.set(c.name, []);
-  groups.set('', []);
-  all.forEach(i => groups.get(catName(i.cat) ?? '').push(i));
   const perList = lists.map(s => {
     const d = s.items.filter(i => i.done).length;
     return `<tr><td class="who" style="width:auto">${esc(s.name)}</td><td class="who">${d} / ${s.items.length}</td></tr>`;
   }).join('');
-  const hasCats = state.categories.length > 0;
-  const blocks = [...groups].filter(([, items]) => items.length).map(([g, items]) => `
-      ${hasCats ? `<h3 class="group">${ic('tag')} ${esc(g || 'Ohne Kategorie')}</h3>` : '<h3 class="group">' + ic('bag') + ' Alle Gegenstände</h3>'}
-      <div class="tablewrap"><table><tbody>${items.map(i => `<tr class="${i.done ? 'done' : ''}">
+  const rows = all.map(i => `<tr class="${i.done ? 'done' : ''}">
         <td class="chk"><input type="checkbox" data-sid="${i.sid}" data-id="${i.id}" ${i.done ? 'checked' : ''}></td>
         <td><span class="cell">${esc(i.text)}</span></td>
         <td class="qty"><span class="cell">${esc(i.qty)}×</span></td>
-        <td class="who">${esc(i.who)}</td></tr>`).join('')}</tbody></table></div>`).join('');
-  main.innerHTML = `<div class="sheet"><div class="sheet-head"><h2>Gesamtliste</h2><span class="progress">${done} / ${all.length} gepackt</span>
-      <button onclick="manageCategories()">${ic('tag')} Kategorien verwalten</button></div>
+        <td class="who">${esc(i.who)}</td></tr>`).join('');
+  main.innerHTML = `<div class="sheet"><div class="sheet-head"><h2>Gesamtliste</h2><span class="progress">${done} / ${all.length} gepackt</span></div>
     <div class="bar"><div style="width:${pct}%"></div></div>
     <div class="tablewrap"><table><thead><tr><th>Liste</th><th>Fortschritt</th></tr></thead><tbody>${perList}</tbody></table></div>
-    ${blocks || '<p class="empty">Noch nichts eingetragen.</p>'}
+    <h3 class="group">${ic('bag')} Alle Gegenstände</h3>
+    ${rows ? `<div class="tablewrap"><table><tbody>${rows}</tbody></table></div>` : '<p class="empty">Noch nichts eingetragen.</p>'}
   </div>`;
   main.querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => {
     sheet(cb.dataset.sid).items.find(i => i.id === cb.dataset.id).done = cb.checked; save(); renderTotal(main);
