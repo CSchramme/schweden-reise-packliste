@@ -48,20 +48,18 @@
 <body>
 <header>
   <h1>🇸🇪 Schweden-Reise Packliste</h1>
-  <span id="status">Automatisch gespeichert</span>
+  <span id="status"></span>
 </header>
 <main id="main"></main>
 <nav id="tabs"></nav>
 
 <script>
-const KEY = 'schweden-packliste-v1';
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function defaults() {
   const people = ['Felicitas', 'Christoph', 'Tamara', 'Ralph'];
   const starter = [['Reisepass / Ausweis','Dokumente'],['Regenjacke','Kleidung'],['Zahnbürste','Hygiene'],['Ladekabel','Technik']];
   return {
-    active: 'gesamt',
     sheets: [
       ...people.map(n => ({ id: uid(), type: 'list', name: n, person: true,
         items: starter.map(([t, c]) => ({ id: uid(), text: t, cat: c, qty: 1, done: false })) })),
@@ -71,17 +69,78 @@ function defaults() {
   };
 }
 
-let state;
-try { state = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch { state = defaults(); }
+let state = null;        // aktueller Stand im Browser
+let synced = null;       // letzter Stand vom Server
+let active = decodeURIComponent(location.hash.slice(1)) || 'gesamt';
+const setStatus = t => document.getElementById('status').textContent = t;
+const clone = o => JSON.parse(JSON.stringify(o));
 
-let saveTimer;
+async function api(method, body) {
+  const r = await fetch('api.php', { method, cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  if (!r.ok && r.status !== 409) throw new Error(r.status);
+  return { status: r.status, data: await r.json() };
+}
+
+// Eigene Änderungen (seit letztem Sync) auf den Server-Stand übertragen
+function merge(remote) {
+  const base = new Map((synced?.sheets || []).map(x => [x.id, JSON.stringify(x)]));
+  const local = new Map(state.sheets.map(x => [x.id, x]));
+  const out = [];
+  for (const r of remote.sheets) {
+    if (!local.has(r.id)) { if (!base.has(r.id)) out.push(r); continue; } // lokal gelöscht
+    const l = local.get(r.id);
+    out.push(JSON.stringify(l) !== base.get(r.id) ? l : r);
+  }
+  for (const l of state.sheets) if (!base.has(l.id) && !out.some(x => x.id === l.id)) out.push(l);
+  return { version: remote.version, sheets: out };
+}
+
+let saveTimer, saving = false, pending = false;
 function save() {
   clearTimeout(saveTimer);
-  document.getElementById('status').textContent = 'Speichert …';
-  saveTimer = setTimeout(() => {
-    localStorage.setItem(KEY, JSON.stringify(state));
-    document.getElementById('status').textContent = 'Automatisch gespeichert ✓ ' + new Date().toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
-  }, 300);
+  setStatus('Speichert …');
+  saveTimer = setTimeout(push, 400);
+}
+async function push() {
+  if (saving) { pending = true; return; }
+  saving = true;
+  try {
+    for (let i = 0; i < 5; i++) {
+      const { status, data } = await api('POST', { baseVersion: synced?.version ?? null, state });
+      if (status === 409) { state = merge(data); synced = clone(data); continue; }
+      synced = clone(data); state.version = data.version; break;
+    }
+    setStatus('Gespeichert ✓ ' + new Date().toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}));
+  } catch (e) { setStatus('⚠️ Nicht gespeichert – Verbindung prüfen'); setTimeout(save, 5000); }
+  saving = false;
+  if (pending) { pending = false; push(); }
+}
+
+// Regelmäßig Änderungen der anderen holen
+async function poll() {
+  if (saving || document.hidden) return;
+  try {
+    const { data } = await api('GET');
+    if (!data || data.version === synced?.version) return;
+    const editing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox';
+    if (editing || saveTimer && JSON.stringify(state.sheets) !== JSON.stringify(synced.sheets)) return;
+    state = clone(data); synced = clone(data); render();
+  } catch {}
+}
+
+async function init() {
+  setStatus('Lädt …');
+  try {
+    const { data } = await api('GET');
+    if (data) { state = clone(data); synced = clone(data); }
+    else { state = defaults(); synced = null; await push(); }
+    render(); setStatus('Gespeichert ✓');
+    setInterval(poll, 4000);
+  } catch (e) {
+    document.getElementById('main').innerHTML = '<div class="sheet">⚠️ Server nicht erreichbar. Läuft die Seite auf einem Webspace mit PHP?</div>';
+    setStatus('Offline');
+  }
 }
 
 const sheet = id => state.sheets.find(s => s.id === id);
@@ -92,10 +151,10 @@ function renderTabs() {
   const tabs = [{ id: 'gesamt', name: 'Gesamt', ico: '📋' },
     ...state.sheets.map(s => ({ id: s.id, name: s.name, ico: s.type === 'doc' ? '📝' : (s.person ? '👤' : '🧳') }))];
   nav.innerHTML = tabs.map(t =>
-    `<div class="tab ${state.active === t.id ? 'active' : ''}" data-id="${t.id}" title="Doppelklick zum Umbenennen"><span class="ico">${t.ico}</span>${esc(t.name)}</div>`
+    `<div class="tab ${active === t.id ? 'active' : ''}" data-id="${t.id}" title="Doppelklick zum Umbenennen"><span class="ico">${t.ico}</span>${esc(t.name)}</div>`
   ).join('') + `<div class="tab add" id="addTab" title="Neue Liste">＋</div>`;
   nav.querySelectorAll('.tab[data-id]').forEach(el => {
-    el.onclick = () => { state.active = el.dataset.id; save(); render(); };
+    el.onclick = () => { active = el.dataset.id; location.hash = active; render(); };
     el.ondblclick = () => { if (el.dataset.id !== 'gesamt') rename(el.dataset.id); };
   });
   document.getElementById('addTab').onclick = addSheet;
@@ -106,7 +165,7 @@ function addSheet() {
   if (!name) return;
   const isDoc = confirm('Soll es ein Text-Dokument werden?\n\nOK = Text-Dokument\nAbbrechen = Packliste mit Häkchen');
   const s = isDoc ? { id: uid(), type: 'doc', name, text: '' } : { id: uid(), type: 'list', name, items: [] };
-  state.sheets.push(s); state.active = s.id; save(); render();
+  state.sheets.push(s); active = s.id; save(); render();
 }
 function rename(id) {
   const s = sheet(id); const n = prompt('Neuer Name:', s.name);
@@ -115,15 +174,15 @@ function rename(id) {
 function removeSheet(id) {
   const s = sheet(id);
   if (!confirm(`„${s.name}“ wirklich löschen?`)) return;
-  state.sheets = state.sheets.filter(x => x.id !== id); state.active = 'gesamt'; save(); render();
+  state.sheets = state.sheets.filter(x => x.id !== id); active = 'gesamt'; save(); render();
 }
 
 function render() {
-  if (state.active !== 'gesamt' && !sheet(state.active)) state.active = 'gesamt';
+  if (active !== 'gesamt' && !sheet(active)) active = 'gesamt';
   renderTabs();
   const main = document.getElementById('main');
-  if (state.active === 'gesamt') return renderTotal(main);
-  const s = sheet(state.active);
+  if (active === 'gesamt') return renderTotal(main);
+  const s = sheet(active);
   s.type === 'doc' ? renderDoc(main, s) : renderList(main, s);
 }
 
@@ -201,8 +260,7 @@ function renderTotal(main) {
   });
 }
 
-window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { state = JSON.parse(e.newValue); render(); } });
-render(); save();
+init();
 </script>
 </body>
 </html>
