@@ -60,7 +60,43 @@
   .tab.add { background:transparent; border:1.5px dashed var(--mocha); color:var(--latte); padding:8px 12px; }
   .tab.add:hover { border-color:var(--latte); }
   .empty, .msg { color:var(--muted); padding:12px 0; display:flex; gap:8px; align-items:center; }
-  .actions { margin-top:16px; }
+  .actions { margin-top:16px; display:flex; gap:8px; flex-wrap:wrap; }
+  td select { width:100%; border:0; padding:10px 30px 10px 12px; font:inherit; color:inherit; background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a7563' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 14px; appearance:none; border-radius:10px; cursor:pointer; }
+  td select:focus { outline:none; background-color:var(--foam); box-shadow:inset 0 0 0 2px var(--latte); }
+  td .cell { display:block; padding:11px 12px; }
+  tr.done td .cell { text-decoration:line-through; color:#b3a291; }
+  button.primary { background:var(--mocha); color:#fff; }
+  button.primary:hover { background:var(--espresso); }
+  button.primary.red { background:var(--red); }
+  button.primary.red:hover { background:#963f2b; }
+  .overlay { position:fixed; inset:0; background:rgba(59,42,32,.45); backdrop-filter:blur(3px); display:grid; place-items:center; padding:16px; z-index:10; animation:fade .15s ease-out; }
+  .dialog { background:var(--paper); width:100%; max-width:440px; border-radius:24px; box-shadow:0 20px 60px rgba(59,42,32,.3); animation:pop .2s cubic-bezier(.2,.9,.3,1.2); }
+  .dialog-head { display:flex; align-items:center; gap:12px; padding:20px 20px 6px; }
+  .dialog-head h3 { margin:0; flex:1; font-family:Georgia,serif; font-weight:normal; font-size:21px; color:var(--mocha); }
+  .dialog-ico { width:40px; height:40px; border-radius:50%; background:var(--crema); color:var(--mocha); display:grid; place-items:center; }
+  .dialog-ico.red { background:#f6e3dc; color:var(--red); }
+  .dialog-body { padding:10px 20px; line-height:1.5; }
+  .dialog-body p { margin:6px 0; }
+  .dialog-foot { display:flex; justify-content:flex-end; gap:8px; padding:12px 20px 20px; }
+  .field { display:block; }
+  .field span { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+  .field input { width:100%; padding:12px 16px; font:inherit; color:inherit; border:1.5px solid var(--line); border-radius:14px; background:var(--foam); }
+  .field input:focus { outline:none; border-color:var(--latte); box-shadow:0 0 0 3px var(--crema); }
+  .hint { color:var(--red); font-size:13px; min-height:1em; }
+  .choice { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; }
+  .choice input { position:absolute; opacity:0; }
+  .choice label span { display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px; padding:16px 10px; border:1.5px solid var(--line); border-radius:16px; cursor:pointer; transition:.15s; }
+  .choice label span svg.i { width:26px; height:26px; color:var(--mocha); }
+  .choice small { color:var(--muted); font-size:12px; }
+  .choice input:checked + span { border-color:var(--mocha); background:var(--crema); }
+  .catlist { list-style:none; margin:0 0 12px; padding:0; max-height:45vh; overflow:auto; }
+  .catlist li { display:flex; align-items:center; gap:10px; padding:6px 4px 6px 12px; border-radius:12px; color:var(--mocha); }
+  .catlist li:hover { background:var(--foam); }
+  .catlist .cn { flex:1; color:var(--espresso); }
+  .catlist small { color:var(--muted); font-size:12px; }
+  #catBox .hint { color:var(--muted); }
+  @keyframes fade { from { opacity:0; } }
+  @keyframes pop { from { opacity:0; transform:scale(.94) translateY(8px); } }
 </style>
 </head>
 <body>
@@ -71,6 +107,7 @@
 </header>
 <main id="main"></main>
 <nav id="tabs"></nav>
+<div id="modal"></div>
 
 <script>
 const ICONS = {
@@ -93,14 +130,51 @@ const ic = n => `<svg class="i" viewBox="0 0 24 24">${ICONS[n]}</svg>`;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function defaults() {
-  const people = ['Felicitas', 'Christoph', 'Tamara', 'Ralph'];
-  const starter = [['Reisepass / Ausweis','Dokumente'],['Regenjacke','Kleidung'],['Zahnbürste','Hygiene'],['Ladekabel','Technik']];
+  const list = (name, texts, extra = {}) => ({ id: uid(), type: 'list', name, ...extra,
+    items: texts.map(t => ({ id: uid(), text: t, cat: '', qty: 1, done: false })) });
+  const alle = ['Personalausweis / Reisepass', 'Krankenversicherungskarte', 'Bankkarte / Kreditkarte',
+    'Handy + Ladekabel', 'Powerbank', 'Winterjacke', 'Mütze, Schal, Handschuhe', 'Thermounterwäsche',
+    'Pullover', 'Hosen', 'Warme Socken', 'Unterwäsche', 'Winterschuhe', 'Hausschuhe', 'Schlafsachen',
+    'Zahnbürste + Zahnpasta', 'Duschzeug', 'Persönliche Medikamente', 'Stirnlampe',
+    'Kleine Tasche für die Nacht auf der Fähre'];
+  const zug = ['Zugtickets / DB-App', 'Snacks und Getränke für den Zug', 'Kopfhörer', 'Buch'];
+  const auto = ['Führerschein', 'Fahrzeugschein', 'Fährbuchung fürs Auto', 'Warnweste',
+    'Eiskratzer', 'Handyhalterung + Ladekabel fürs Auto', 'Snacks und Getränke für die Fahrt'];
   return {
+    categories: [],
     sheets: [
-      ...people.map(n => ({ id: uid(), type: 'list', name: n, person: true,
-        items: starter.map(([t, c]) => ({ id: uid(), text: t, cat: c, qty: 1, done: false })) })),
-      { id: uid(), type: 'list', name: 'Gemeinsam', items: [] },
-      { id: uid(), type: 'doc', name: 'Notizen', text: 'Reise nach Schweden\n\n' }
+      list('Felicitas', [...alle, ...auto], { person: true }),
+      list('Christoph', [...alle, ...zug], { person: true }),
+      list('Tamara', [...alle, ...zug], { person: true }),
+      list('Ralph', [...alle, ...auto], { person: true }),
+      list('Gemeinsam', ['Fährtickets Kiel – Göteborg', 'Buchungsbestätigung Unterkunft', 'Reiseapotheke',
+        'Proviant für die Fähre', 'Kartenspiele / Brettspiele', 'Thermoskanne', 'Kaffee']),
+      { id: uid(), type: 'doc', name: 'Reiseplan', text:
+`Schweden-Reise
+
+Freitag, 18.12.2026 – Abfahrt
+
+1. Kaufbeuren → Würzburg
+   Alle zusammen.
+   Abfahrt um: ___
+
+2. Würzburg → Kiel
+   Hier teilen wir uns auf:
+   - Zug: Christoph und Tamara
+   - Auto: Felicitas und Ralph
+   Treffpunkt in Kiel: ___
+
+3. Kiel → Göteborg
+   Fähre über Nacht.
+   Check-in bis: ___
+   Abfahrt um: ___
+
+4. Göteborg → Charlottenberg / Lässerud (Schweden)
+   Ankunft geplant um: ___
+
+Notizen:
+` },
+      { id: uid(), type: 'doc', name: 'Notizen', text: '' }
     ]
   };
 }
@@ -110,6 +184,22 @@ let synced = null;       // letzter Stand vom Server
 let active = decodeURIComponent(location.hash.slice(1)) || 'gesamt';
 const setStatus = (t, icon) => document.getElementById('status').innerHTML = (icon ? ic(icon) : '') + '<span>' + t + '</span>';
 const clone = o => JSON.parse(JSON.stringify(o));
+const sheet = id => state.sheets.find(s => s.id === id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => s.trim().toLowerCase();
+
+// Ältere Daten (Kategorie als freier Text) auf feste Kategorien umstellen
+function migrate(st) {
+  if (!Array.isArray(st.categories)) st.categories = [];
+  const ids = new Set(st.categories.map(c => c.id));
+  for (const s of st.sheets) for (const i of s.items || []) {
+    if (!i.cat || ids.has(i.cat)) continue;
+    let c = st.categories.find(c => norm(c.name) === norm(i.cat));
+    if (!c) { c = { id: uid(), name: i.cat.trim() }; st.categories.push(c); ids.add(c.id); }
+    i.cat = c.id;
+  }
+  return st;
+}
 
 async function api(method, body) {
   const r = await fetch('api.php', { method, cache: 'no-store',
@@ -120,6 +210,7 @@ async function api(method, body) {
 
 // Eigene Änderungen (seit letztem Sync) auf den Server-Stand übertragen
 function merge(remote) {
+  remote = migrate(clone(remote));
   const base = new Map((synced?.sheets || []).map(x => [x.id, JSON.stringify(x)]));
   const local = new Map(state.sheets.map(x => [x.id, x]));
   const out = [];
@@ -129,14 +220,15 @@ function merge(remote) {
     out.push(JSON.stringify(l) !== base.get(r.id) ? l : r);
   }
   for (const l of state.sheets) if (!base.has(l.id) && !out.some(x => x.id === l.id)) out.push(l);
-  return { version: remote.version, sheets: out };
+  const catsChanged = JSON.stringify(state.categories) !== JSON.stringify(synced?.categories || []);
+  return { version: remote.version, categories: catsChanged ? state.categories : remote.categories, sheets: out };
 }
 
-let saveTimer, saving = false, pending = false;
+let saveTimer = null, saving = false, pending = false;
 function save() {
   clearTimeout(saveTimer);
   setStatus('Speichert …', 'sync');
-  saveTimer = setTimeout(push, 400);
+  saveTimer = setTimeout(() => { saveTimer = null; push(); }, 400);
 }
 async function push() {
   if (saving) { pending = true; return; }
@@ -155,13 +247,14 @@ async function push() {
 
 // Regelmäßig Änderungen der anderen holen
 async function poll() {
-  if (saving || document.hidden) return;
+  if (saving || saveTimer || document.hidden || modalOpen) return;
   try {
     const { data } = await api('GET');
     if (!data || data.version === synced?.version) return;
-    const editing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox';
-    if (editing || saveTimer && JSON.stringify(state.sheets) !== JSON.stringify(synced.sheets)) return;
-    state = clone(data); synced = clone(data); render();
+    const el = document.activeElement;
+    const editing = el && (/TEXTAREA|SELECT/.test(el.tagName) || (el.tagName === 'INPUT' && el.type !== 'checkbox'));
+    if (editing || saving || saveTimer) return;
+    synced = clone(data); state = migrate(clone(data)); render();
   } catch {}
 }
 
@@ -169,9 +262,11 @@ async function init() {
   setStatus('Lädt …', 'sync');
   try {
     const { data } = await api('GET');
-    if (data) { state = clone(data); synced = clone(data); }
-    else { state = defaults(); synced = null; await push(); }
-    render(); setStatus('Gespeichert', 'check');
+    if (data) {
+      synced = clone(data); state = migrate(clone(data));
+      if (JSON.stringify(state) !== JSON.stringify(synced)) save();
+    } else { state = defaults(); synced = null; await push(); }
+    render(); if (!saveTimer) setStatus('Gespeichert', 'check');
     setInterval(poll, 4000);
   } catch (e) {
     document.getElementById('main').innerHTML = '<div class="sheet"><p class="msg">' + ic('alert') + ' Server nicht erreichbar. Läuft die Seite auf einem Webspace mit PHP?</p></div>';
@@ -179,38 +274,150 @@ async function init() {
   }
 }
 
-const sheet = id => state.sheets.find(s => s.id === id);
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* ---------- Pop-ups ---------- */
+let modalOpen = false;
+function modal({ title, icon = 'edit', body = '', ok = 'Speichern', danger = false, cancel = 'Abbrechen', onOpen, getValue }) {
+  return new Promise(resolve => {
+    modalOpen = true;
+    const root = document.getElementById('modal');
+    root.innerHTML = `<div class="overlay"><div class="dialog" role="dialog" aria-modal="true">
+      <div class="dialog-head"><span class="dialog-ico ${danger ? 'red' : ''}">${ic(icon)}</span><h3>${esc(title)}</h3>
+        <button class="x" data-close title="Schließen">${ic('x')}</button></div>
+      <div class="dialog-body">${body}</div>
+      <div class="dialog-foot">${cancel ? `<button data-close>${esc(cancel)}</button>` : ''}
+        ${ok ? `<button class="primary ${danger ? 'red' : ''}" data-ok>${esc(ok)}</button>` : ''}</div>
+    </div></div>`;
+    const close = val => {
+      root.innerHTML = ''; modalOpen = false; document.removeEventListener('keydown', key); resolve(val);
+    };
+    const confirmIt = () => {
+      const v = getValue ? getValue(root) : true;
+      if (v === undefined) return;      // ungültig -> offen lassen
+      close(v);
+    };
+    const key = e => {
+      if (e.key === 'Escape') close(null);
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); confirmIt(); }
+    };
+    document.addEventListener('keydown', key);
+    root.querySelector('.overlay').onclick = e => { if (e.target.classList.contains('overlay')) close(null); };
+    root.querySelectorAll('[data-close]').forEach(b => b.onclick = () => close(null));
+    const okBtn = root.querySelector('[data-ok]'); if (okBtn) okBtn.onclick = confirmIt;
+    if (onOpen) onOpen(root, close);
+    const first = root.querySelector('input'); if (first) { first.focus(); first.select(); }
+  });
+}
+function askText({ title, label, value = '', ok = 'Speichern', icon = 'edit' }) {
+  return modal({ title, icon, ok,
+    body: `<label class="field"><span>${esc(label)}</span><input type="text" id="mText" value="${esc(value)}" maxlength="60"></label>
+           <p class="hint" id="mErr"></p>`,
+    getValue: root => {
+      const v = root.querySelector('#mText').value.trim();
+      if (!v) { root.querySelector('#mErr').textContent = 'Bitte einen Namen eingeben.'; return undefined; }
+      return v;
+    } });
+}
+function askConfirm(title, text, ok = 'Löschen') {
+  return modal({ title, icon: 'trash', danger: true, ok, body: `<p>${text}</p>` });
+}
 
+/* ---------- Listen & Dokumente ---------- */
+async function addSheet() {
+  const res = await modal({ title: 'Neu erstellen', icon: 'plus', ok: 'Erstellen',
+    body: `<label class="field"><span>Name</span><input type="text" id="mText" maxlength="60" placeholder="z. B. Proviant"></label>
+      <div class="choice">
+        <label><input type="radio" name="kind" value="list" checked><span>${ic('bag')}<b>Packliste</b><small>Mit Häkchen zum Abhaken</small></span></label>
+        <label><input type="radio" name="kind" value="doc"><span>${ic('doc')}<b>Text-Dokument</b><small>Freier Text, wie ein Notizblock</small></span></label>
+      </div><p class="hint" id="mErr"></p>`,
+    getValue: root => {
+      const name = root.querySelector('#mText').value.trim();
+      if (!name) { root.querySelector('#mErr').textContent = 'Bitte einen Namen eingeben.'; return undefined; }
+      return { name, kind: root.querySelector('input[name=kind]:checked').value };
+    } });
+  if (!res) return;
+  const s = res.kind === 'doc' ? { id: uid(), type: 'doc', name: res.name, text: '' }
+                               : { id: uid(), type: 'list', name: res.name, items: [] };
+  state.sheets.push(s); active = s.id; location.hash = active; save(); render();
+}
+async function rename(id) {
+  const s = sheet(id);
+  const n = await askText({ title: 'Umbenennen', label: 'Neuer Name', value: s.name });
+  if (n) { s.name = n; save(); render(); }
+}
+async function removeSheet(id) {
+  const s = sheet(id);
+  if (!await askConfirm('Löschen?', `Soll <b>${esc(s.name)}</b> wirklich gelöscht werden? Das kann nicht rückgängig gemacht werden.`)) return;
+  state.sheets = state.sheets.filter(x => x.id !== id); active = 'gesamt'; location.hash = ''; save(); render();
+}
+async function clearChecks(id) {
+  if (!await askConfirm('Häkchen entfernen?', 'Alle Häkchen in dieser Liste werden entfernt.', 'Entfernen')) return;
+  sheet(id).items.forEach(i => i.done = false); save(); render();
+}
+
+/* ---------- Kategorien ---------- */
+const catName = id => state.categories.find(c => c.id === id)?.name;
+const sortedCats = () => [...state.categories].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+
+async function createCategory() {
+  const name = await askText({ title: 'Neue Kategorie', label: 'Name der Kategorie', ok: 'Anlegen', icon: 'tag' });
+  if (!name) return null;
+  let c = state.categories.find(c => norm(c.name) === norm(name));   // keine doppelten Kategorien
+  if (!c) { c = { id: uid(), name }; state.categories.push(c); }
+  return c.id;
+}
+
+function manageCategories() {
+  const list = () => state.categories.length
+    ? `<ul class="catlist">${sortedCats().map(c => {
+        const n = state.sheets.reduce((a, s) => a + (s.items || []).filter(i => i.cat === c.id).length, 0);
+        return `<li data-id="${c.id}">${ic('tag')}<span class="cn">${esc(c.name)}</span><small>${n} Gegenst${n === 1 ? 'and' : 'ände'}</small>
+          <button class="x" data-ren title="Umbenennen">${ic('edit')}</button>
+          <button class="x" data-del title="Entfernen">${ic('trash')}</button></li>`; }).join('')}</ul>`
+    : '<p class="hint">Noch keine Kategorien angelegt.</p>';
+  const open = () => modal({ title: 'Kategorien verwalten', icon: 'tag', ok: '', cancel: 'Fertig',
+    body: `<div id="catBox">${list()}</div><button id="catAdd">${ic('plus')} Kategorie anlegen</button>`,
+    onOpen: (root, close) => {
+      // Unter-Pop-ups: aktuelles schließen, Aktion ausführen, dann wieder öffnen
+      root.querySelector('#catAdd').onclick = async () => { close(null); if (await createCategory()) save(); open(); };
+      root.querySelectorAll('li').forEach(li => {
+        const c = state.categories.find(c => c.id === li.dataset.id);
+        li.querySelector('[data-ren]').onclick = async () => {
+          close(null);
+          const n = await askText({ title: 'Kategorie umbenennen', label: 'Neuer Name', value: c.name, icon: 'tag' });
+          if (n && n !== c.name) {
+            if (state.categories.some(o => o !== c && norm(o.name) === norm(n))) {
+              await modal({ title: 'Gibt es schon', icon: 'alert', ok: 'OK', cancel: '', body: `<p>Die Kategorie <b>${esc(n)}</b> existiert bereits.</p>` });
+            } else { c.name = n; save(); }
+          }
+          open();
+        };
+        li.querySelector('[data-del]').onclick = async () => {
+          close(null);
+          if (await askConfirm('Kategorie entfernen?', `Die Kategorie <b>${esc(c.name)}</b> wird entfernt. Die Gegenstände bleiben erhalten, nur ohne Kategorie.`, 'Entfernen')) {
+            state.categories = state.categories.filter(o => o !== c);
+            state.sheets.forEach(s => (s.items || []).forEach(i => { if (i.cat === c.id) i.cat = ''; }));
+            save();
+          }
+          open();
+        };
+      });
+    } }).then(() => render());
+  open();
+}
+
+/* ---------- Darstellung ---------- */
 function renderTabs() {
   const nav = document.getElementById('tabs');
   const tabs = [{ id: 'gesamt', name: 'Gesamt', ico: 'list' },
     ...state.sheets.map(s => ({ id: s.id, name: s.name, ico: s.type === 'doc' ? 'doc' : (s.person ? 'user' : 'bag') }))];
   nav.innerHTML = tabs.map(t =>
     `<div class="tab ${active === t.id ? 'active' : ''}" data-id="${t.id}" title="Doppelklick zum Umbenennen">${ic(t.ico)}${esc(t.name)}</div>`
-  ).join('') + `<div class="tab add" id="addTab" title="Neue Liste">${ic('plus')} Neu</div>`;
+  ).join('') + `<div class="tab add" id="addTab" title="Neue Liste oder neues Dokument">${ic('plus')} Neu</div>`;
   nav.querySelectorAll('.tab[data-id]').forEach(el => {
     el.onclick = () => { active = el.dataset.id; location.hash = active; render(); };
     el.ondblclick = () => { if (el.dataset.id !== 'gesamt') rename(el.dataset.id); };
   });
   document.getElementById('addTab').onclick = addSheet;
-}
-
-function addSheet() {
-  const name = prompt('Name der neuen Liste:');
-  if (!name) return;
-  const isDoc = confirm('Soll es ein Text-Dokument werden?\n\nOK = Text-Dokument\nAbbrechen = Packliste mit Häkchen');
-  const s = isDoc ? { id: uid(), type: 'doc', name, text: '' } : { id: uid(), type: 'list', name, items: [] };
-  state.sheets.push(s); active = s.id; save(); render();
-}
-function rename(id) {
-  const s = sheet(id); const n = prompt('Neuer Name:', s.name);
-  if (n) { s.name = n; save(); render(); }
-}
-function removeSheet(id) {
-  const s = sheet(id);
-  if (!confirm(`„${s.name}“ wirklich löschen?`)) return;
-  state.sheets = state.sheets.filter(x => x.id !== id); active = 'gesamt'; save(); render();
 }
 
 function render() {
@@ -228,6 +435,12 @@ function head(s, extra = '') {
     <button class="danger" onclick="removeSheet('${s.id}')">${ic('trash')} Löschen</button></div>`;
 }
 
+function catSelect(cur) {
+  return `<select data-f="cat"><option value="">– keine –</option>
+    ${sortedCats().map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+    <option value="__new">+ Kategorie anlegen …</option></select>`;
+}
+
 function renderList(main, s) {
   const done = s.items.filter(i => i.done).length;
   const pct = s.items.length ? Math.round(done / s.items.length * 100) : 0;
@@ -238,20 +451,29 @@ function renderList(main, s) {
       <td class="chk"><input type="checkbox" data-f="done" ${i.done ? 'checked' : ''}></td>
       <td><input type="text" data-f="text" value="${esc(i.text)}" placeholder="Gegenstand"></td>
       <td class="qty"><input type="number" min="0" data-f="qty" value="${esc(i.qty)}"></td>
-      <td class="cat"><input type="text" data-f="cat" value="${esc(i.cat)}" placeholder="Kategorie" list="cats"></td>
+      <td class="cat">${catSelect(i.cat)}</td>
       <td class="del"><button class="x" data-del title="Entfernen">${ic('x')}</button></td></tr>`).join('')}
     <tr><td class="chk plus">${ic('plus')}</td><td colspan="4"><input type="text" id="newItem" placeholder="Neuen Gegenstand eingeben und Enter drücken …"></td></tr>
     </tbody></table></div>
-    <datalist id="cats">${[...new Set(state.sheets.flatMap(x => (x.items || []).map(i => i.cat)).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('')}</datalist>
-    <p class="actions"><button onclick="clearChecks('${s.id}')">${ic('reset')} Alle Häkchen entfernen</button></p></div>`;
+    <p class="actions"><button onclick="clearChecks('${s.id}')">${ic('reset')} Alle Häkchen entfernen</button>
+      <button onclick="manageCategories()">${ic('tag')} Kategorien verwalten</button></p></div>`;
 
   main.querySelectorAll('tr[data-id]').forEach(tr => {
     const item = s.items.find(i => i.id === tr.dataset.id);
     tr.querySelectorAll('input').forEach(inp => {
       const f = inp.dataset.f;
       if (f === 'done') inp.onchange = () => { item.done = inp.checked; save(); renderList(main, s); };
-      else inp.oninput = () => { item[f] = f === 'qty' ? Number(inp.value) : inp.value; save(); };
+      else inp.oninput = () => { item[f] = f === 'qty' ? Math.max(0, Number(inp.value) || 0) : inp.value; save(); };
     });
+    const sel = tr.querySelector('select');
+    sel.onchange = async () => {
+      if (sel.value === '__new') {
+        sel.value = item.cat || '';
+        const id = await createCategory();
+        if (id) { item.cat = id; save(); }
+        renderList(main, s);
+      } else { item.cat = sel.value; save(); }
+    };
     tr.querySelector('[data-del]').onclick = () => { s.items = s.items.filter(i => i !== item); save(); renderList(main, s); };
   });
   const ni = document.getElementById('newItem');
@@ -262,7 +484,6 @@ function renderList(main, s) {
     }
   };
 }
-function clearChecks(id) { sheet(id).items.forEach(i => i.done = false); save(); render(); }
 
 function renderDoc(main, s) {
   main.innerHTML = `<div class="sheet">${head(s)}<textarea class="doc" placeholder="Hier schreiben …">${esc(s.text)}</textarea></div>`;
@@ -275,21 +496,27 @@ function renderTotal(main) {
   const all = lists.flatMap(s => s.items.filter(i => i.text).map(i => ({ ...i, who: s.name, sid: s.id })));
   const done = all.filter(i => i.done).length;
   const pct = all.length ? Math.round(done / all.length * 100) : 0;
-  const groups = {};
-  all.forEach(i => (groups[i.cat || 'Ohne Kategorie'] ??= []).push(i));
+  const groups = new Map();
+  for (const c of sortedCats()) groups.set(c.name, []);
+  groups.set('', []);
+  all.forEach(i => groups.get(catName(i.cat) ?? '').push(i));
   const perList = lists.map(s => {
     const d = s.items.filter(i => i.done).length;
     return `<tr><td class="who" style="width:auto">${esc(s.name)}</td><td class="who">${d} / ${s.items.length}</td></tr>`;
   }).join('');
-  main.innerHTML = `<div class="sheet"><div class="sheet-head"><h2>Gesamtliste</h2><span class="progress">${done} / ${all.length} gepackt</span></div>
+  const hasCats = state.categories.length > 0;
+  const blocks = [...groups].filter(([, items]) => items.length).map(([g, items]) => `
+      ${hasCats ? `<h3 class="group">${ic('tag')} ${esc(g || 'Ohne Kategorie')}</h3>` : '<h3 class="group">' + ic('bag') + ' Alle Gegenstände</h3>'}
+      <div class="tablewrap"><table><tbody>${items.map(i => `<tr class="${i.done ? 'done' : ''}">
+        <td class="chk"><input type="checkbox" data-sid="${i.sid}" data-id="${i.id}" ${i.done ? 'checked' : ''}></td>
+        <td><span class="cell">${esc(i.text)}</span></td>
+        <td class="qty"><span class="cell">${esc(i.qty)}×</span></td>
+        <td class="who">${esc(i.who)}</td></tr>`).join('')}</tbody></table></div>`).join('');
+  main.innerHTML = `<div class="sheet"><div class="sheet-head"><h2>Gesamtliste</h2><span class="progress">${done} / ${all.length} gepackt</span>
+      <button onclick="manageCategories()">${ic('tag')} Kategorien verwalten</button></div>
     <div class="bar"><div style="width:${pct}%"></div></div>
     <div class="tablewrap"><table><thead><tr><th>Liste</th><th>Fortschritt</th></tr></thead><tbody>${perList}</tbody></table></div>
-    ${Object.keys(groups).sort().map(g => `<h3 class="group">${ic('tag')} ${esc(g)}</h3>
-      <div class="tablewrap"><table><tbody>${groups[g].map(i => `<tr class="${i.done ? 'done' : ''}">
-        <td class="chk"><input type="checkbox" data-sid="${i.sid}" data-id="${i.id}" ${i.done ? 'checked' : ''}></td>
-        <td><input type="text" value="${esc(i.text)}" readonly></td>
-        <td class="qty" style="padding:10px 12px">${esc(i.qty)}×</td>
-        <td class="who">${esc(i.who)}</td></tr>`).join('')}</tbody></table></div>`).join('') || '<p class="empty">Noch nichts eingetragen.</p>'}
+    ${blocks || '<p class="empty">Noch nichts eingetragen.</p>'}
   </div>`;
   main.querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => {
     sheet(cb.dataset.sid).items.find(i => i.id === cb.dataset.id).done = cb.checked; save(); renderTotal(main);
