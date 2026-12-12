@@ -38,6 +38,9 @@
   td input[type=text], td input[type=number] { width:100%; border:0; padding:11px 12px; font:inherit; color:inherit; background:transparent; border-radius:10px; }
   td input:focus { outline:none; background:var(--foam); box-shadow:inset 0 0 0 2px var(--latte); }
   tr:hover td { background:#fdf8f1; }
+  td textarea.itext { display:block; width:100%; border:0; padding:11px 12px; font:inherit; line-height:1.35; color:inherit; background:transparent; border-radius:10px; resize:none; overflow:hidden; }
+  td textarea.itext:focus { outline:none; background:var(--foam); box-shadow:inset 0 0 0 2px var(--latte); }
+  tr.done td textarea.itext { text-decoration:line-through; color:#b3a291; }
   tr.done td input[type=text] { text-decoration:line-through; color:#b3a291; }
   td.who { padding:10px 12px; font-size:13px; color:var(--muted); width:130px; }
   td.plus { color:var(--latte); }
@@ -82,6 +85,41 @@
   .leg-note { font-size:13px; color:var(--muted); margin-top:2px; }
   textarea.doc.small { min-height:140px; }
   @media (max-width:720px) { .route { grid-template-columns:1fr; } .route-map { max-width:340px; margin:0 auto; } }
+  .menu-btn, .drawer, .drawer-bg { display:none; }
+  .drawer { position:fixed; top:0; bottom:0; left:0; width:min(300px, 84vw); background:var(--paper); z-index:9; border-radius:0 26px 26px 0; box-shadow:8px 0 40px rgba(59,42,32,.25); transform:translateX(-105%); transition:transform .25s ease; flex-direction:column; }
+  .drawer-bg { position:fixed; inset:0; background:rgba(59,42,32,.4); z-index:8; opacity:0; pointer-events:none; transition:opacity .25s; }
+  .drawer-head { display:flex; align-items:center; gap:12px; padding:18px 16px 12px 20px; }
+  .drawer-head b { flex:1; font-family:Georgia,serif; font-weight:normal; font-size:20px; color:var(--mocha); }
+  .drawer-head .logo { width:36px; height:36px; border-radius:50%; background:var(--latte); color:var(--espresso); display:grid; place-items:center; }
+  .drawer-list { overflow:auto; padding:0 12px 20px; }
+  .drawer-title { font-size:11px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--muted); margin:16px 10px 6px; }
+  .ditem { display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:16px; cursor:pointer; color:var(--espresso); }
+  .ditem svg.i { color:var(--mocha); }
+  .ditem:hover { background:var(--foam); }
+  .ditem.active { background:var(--crema); font-weight:700; }
+  .ditem.add { margin-top:14px; border:1.5px dashed var(--latte); color:var(--mocha); }
+  @media (max-width:720px) {
+    nav#tabs { display:none; }
+    .menu-btn { display:grid; place-items:center; width:42px; height:42px; padding:0; border-radius:50%; background:rgba(255,255,255,.1); color:var(--crema); }
+    .menu-btn:hover { background:rgba(255,255,255,.2); color:#fff; }
+    .menu-btn svg.i { width:22px; height:22px; }
+    header { padding:12px 14px; gap:10px; }
+    header > .logo { display:none; }
+    header h1 { font-size:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #status span { display:none; }
+    #status { padding:8px; }
+    .drawer, .drawer-bg { display:flex; }
+    .drawer-bg { display:block; }
+    body.menu-open .drawer { transform:none; }
+    body.menu-open .drawer-bg { opacity:1; pointer-events:auto; }
+    main { padding:14px 10px; }
+    .sheet { padding:16px; border-radius:20px; }
+    .sheet-head h2 { font-size:22px; width:100%; flex:none; }
+    td.qty { width:48px; }
+    td.chk, td.del { width:40px; }
+    td input[type=number] { padding:11px 4px; text-align:center; }
+    td.who { width:auto; font-size:12px; }
+  }
   .actions { margin-top:16px; display:flex; gap:8px; flex-wrap:wrap; }
   td .cell { display:block; padding:11px 12px; }
   tr.done td .cell { text-decoration:line-through; color:#b3a291; }
@@ -115,12 +153,19 @@
 </head>
 <body>
 <header>
+  <button class="menu-btn" id="menuBtn" aria-label="Menü öffnen" aria-expanded="false"></button>
   <span class="logo" id="logo"></span>
   <h1>Schweden-Reise Packliste</h1>
   <span id="status"></span>
 </header>
 <main id="main"></main>
 <nav id="tabs"></nav>
+<div class="drawer-bg" id="drawerBg"></div>
+<aside class="drawer" id="drawer" aria-label="Menü">
+  <div class="drawer-head"><span class="logo" id="logo2"></span><b>Packliste</b>
+    <button class="x" id="drawerClose" aria-label="Menü schließen"></button></div>
+  <div class="drawer-list" id="drawerList"></div>
+</aside>
 <div id="modal"></div>
 
 <script>
@@ -346,6 +391,7 @@ Object.assign(ICONS, {
   train: '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14M9 21l-2-4M15 21l2-4"/><circle cx="9" cy="14" r=".5"/><circle cx="15" cy="14" r=".5"/>',
   ship: '<path d="M3 17c2 2 4 2 6 0s4-2 6 0 4 2 6 0"/><path d="M5 14 4 10h16l-1 4"/><path d="M8 10V6h8v4M12 3v3"/>',
   pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8"/>'
 });
@@ -415,13 +461,24 @@ function renderTabs() {
     ...state.sheets.map(s => ({ id: s.id, name: s.name, ico: s.type === 'doc' ? 'doc' : (s.person ? 'user' : 'bag') }))];
   nav.innerHTML = tabs.map(t =>
     `<div class="tab ${active === t.id ? 'active' : ''}" data-id="${t.id}" title="Doppelklick zum Umbenennen">${ic(t.ico)}${esc(t.name)}</div>`
-  ).join('') + `<div class="tab add" id="addTab" title="Neue Liste oder neues Dokument">${ic('plus')} Neu</div>`;
-  nav.querySelectorAll('.tab[data-id]').forEach(el => {
-    el.onclick = () => { active = el.dataset.id; location.hash = active; render(); };
+  ).join('') + `<div class="tab add" data-add title="Neue Liste oder neues Dokument">${ic('plus')} Neu</div>`;
+  // Handy: gleiche Einträge im Hamburger-Menü
+  const group = (title, list) => list.length ? `<div class="drawer-title">${title}</div>` + list.map(t =>
+    `<div class="ditem ${active === t.id ? 'active' : ''}" data-id="${t.id}">${ic(t.ico)}<span>${esc(t.name)}</span></div>`).join('') : '';
+  const isPerson = id => state.sheets.find(s => s.id === id)?.person;
+  document.getElementById('drawerList').innerHTML =
+    group('Übersicht', tabs.slice(0, 2)) +
+    group('Personen', tabs.filter(t => isPerson(t.id))) +
+    group('Weitere Listen', tabs.slice(2).filter(t => !isPerson(t.id))) +
+    `<div class="ditem add" data-add>${ic('plus')}<span>Neue Liste / Dokument</span></div>`;
+  document.querySelectorAll('#tabs [data-id], #drawerList [data-id]').forEach(el => {
+    el.onclick = () => { active = el.dataset.id; location.hash = active; closeMenu(); render(); window.scrollTo(0, 0); };
     el.ondblclick = () => { if (sheet(el.dataset.id)) rename(el.dataset.id); };
   });
-  document.getElementById('addTab').onclick = addSheet;
+  document.querySelectorAll('[data-add]').forEach(el => el.onclick = () => { closeMenu(); addSheet(); });
 }
+function openMenu() { document.body.classList.add('menu-open'); document.getElementById('menuBtn').setAttribute('aria-expanded', 'true'); }
+function closeMenu() { document.body.classList.remove('menu-open'); document.getElementById('menuBtn').setAttribute('aria-expanded', 'false'); }
 
 function render() {
   if (active !== 'gesamt' && active !== 'fahrplan' && !sheet(active)) active = 'gesamt';
@@ -439,6 +496,8 @@ function head(s, extra = '') {
     <button class="danger" onclick="removeSheet('${s.id}')">${ic('trash')} Löschen</button></div>`;
 }
 
+function grow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
+window.addEventListener('resize', () => document.querySelectorAll('textarea.itext').forEach(grow));
 function renderList(main, s) {
   const done = s.items.filter(i => i.done).length;
   const pct = s.items.length ? Math.round(done / s.items.length * 100) : 0;
@@ -447,7 +506,7 @@ function renderList(main, s) {
     <div class="tablewrap"><table><thead><tr><th></th><th>Gegenstand</th><th>Anzahl</th><th></th></tr></thead>
     <tbody>${s.items.map(i => `<tr class="${i.done ? 'done' : ''}" data-id="${i.id}">
       <td class="chk"><input type="checkbox" data-f="done" ${i.done ? 'checked' : ''}></td>
-      <td><input type="text" data-f="text" value="${esc(i.text)}" placeholder="Gegenstand"></td>
+      <td><textarea class="itext" data-f="text" rows="1" placeholder="Gegenstand">${esc(i.text)}</textarea></td>
       <td class="qty"><input type="number" min="0" data-f="qty" value="${esc(i.qty)}"></td>
       <td class="del"><button class="x" data-del title="Entfernen">${ic('x')}</button></td></tr>`).join('')}
     <tr><td class="chk plus">${ic('plus')}</td><td colspan="3"><input type="text" id="newItem" placeholder="Neuen Gegenstand eingeben und Enter drücken …"></td></tr>
@@ -456,6 +515,9 @@ function renderList(main, s) {
 
   main.querySelectorAll('tr[data-id]').forEach(tr => {
     const item = s.items.find(i => i.id === tr.dataset.id);
+    const tx = tr.querySelector('textarea.itext');
+    tx.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tx.blur(); } };   // kein Zeilenumbruch
+    tx.oninput = () => { tx.value = tx.value.replace(/\n/g, ' '); item.text = tx.value; grow(tx); save(); };
     tr.querySelectorAll('input').forEach(inp => {
       const f = inp.dataset.f;
       if (f === 'done') inp.onchange = () => { item.done = inp.checked; save(); renderList(main, s); };
@@ -463,6 +525,7 @@ function renderList(main, s) {
     });
     tr.querySelector('[data-del]').onclick = () => { s.items = s.items.filter(i => i !== item); save(); renderList(main, s); };
   });
+  main.querySelectorAll('textarea.itext').forEach(grow);
   const ni = document.getElementById('newItem');
   ni.onkeydown = e => {
     if (e.key === 'Enter' && ni.value.trim()) {
@@ -504,6 +567,13 @@ function renderTotal(main) {
 }
 
 document.getElementById('logo').innerHTML = ic('coffee');
+document.getElementById('logo2').innerHTML = ic('coffee');
+document.getElementById('menuBtn').innerHTML = ic('menu');
+document.getElementById('drawerClose').innerHTML = ic('x');
+document.getElementById('menuBtn').onclick = openMenu;
+document.getElementById('drawerClose').onclick = closeMenu;
+document.getElementById('drawerBg').onclick = closeMenu;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
 init();
 </script>
 </body>
